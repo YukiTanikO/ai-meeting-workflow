@@ -1,0 +1,63 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# ---------------------------------------------------------------------------
+# Secrets: never commit real keys / tokens / webhook URLs.
+# Every .env* file is ignored except the placeholder template .env.example.
+# ---------------------------------------------------------------------------
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js / build output
+/.next/
+/out/
+/build
+/dist
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# supabase CLI local state
+/supabase/.temp/
+/supabase/.branches/
+
+# logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# OS files
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# editors / tools (local settings)
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.claude/settings.local.json
