@@ -14,7 +14,7 @@
 | 議事録管理 | 作成・一覧・詳細・削除。タイトル 200 文字 / 本文 50,000 文字まで。本文の SHA-256（`content_hash`）を保存 |
 | AI抽出 | 「AI抽出を実行」でバックグラウンド処理（202 Accepted → 画面が自動更新）。タスク / 懸念点・リスク、担当・期限のヒント、優先度、全体要約を抽出 |
 | レビュー | 項目ごとに **承認 / 却下 / 編集**（種別・タイトル・説明・優先度・担当・期限）/ **レビュー待ちに戻す** |
-| 再抽出保護 | 再抽出で置き換わるのは「未レビュー・未編集・未起票」の項目だけ。承認・却下・編集済みの項目は上書きも復活もしない |
+| 再抽出保護 | 再抽出で置き換わるのは「未レビュー・未編集・未起票」の項目だけ。承認・却下・編集済みの項目は上書きしない。重複はタイトルの一致を基準に抑止する（AI の表現が大きく変わった場合は、新規候補として再登場する可能性あり） |
 | Markdown 出力 | 承認済み項目を Markdown でコピー / `.md` ダウンロード（GitHub・Slack・Notion などに貼り付け可能） |
 | GitHub Issue 起票（主軸） | 承認済み項目を 1項目 = 1 Issue として個別 / 一括起票。種別・優先度ラベル付き。起票済み項目は編集・再起票不可 |
 | Slack 通知（補助） | 承認済み項目を Incoming Webhook で共有（項目単位 / まとめ通知） |
@@ -75,7 +75,7 @@ tests/
 
 ### 前提
 
-- Node.js 20.9 以上（npm 同梱）
+- Node.js 22.13 以上（npm 同梱）
 - Supabase プロジェクト（無料プランで可）
 - Gemini API キー（AI抽出を使う場合。OpenAI でも可）
 - 任意: GitHub の Fine-grained PAT / Slack Incoming Webhook（未設定ならドライラン）
@@ -136,6 +136,8 @@ npm run lint         # ESLint
 npm run build        # 本番ビルド
 npm run test:db      # DB 統合テスト（任意。TEST_DATABASE_URL が必要。未設定ならスキップ）
 ```
+
+> clone 直後に型チェックを実行する場合は、先に `npx next typegen`（または `npm run build`）で Next.js の型定義を生成してください。
 
 詳細は [テスト](#テスト) を参照してください。
 
@@ -273,7 +275,7 @@ supabase db push
 | --- | --- |
 | AI抽出 | 「処理中でなければ `processing` にする」を 1 回の条件付き UPDATE で行い、同時実行は 409 で拒否。5 分以上止まった処理は再取得可能。古い実行の結果は `updated_at` のトークン照合で拒否 |
 | 抽出項目の重複 | `idempotency_key = SHA-256(document_id : content_hash : 種別 : 正規化タイトル)` の UNIQUE 制約 + `ON CONFLICT DO NOTHING` |
-| 再抽出保護 | 置き換え対象は「未レビュー・未編集（`updated_at = created_at`）・未起票」のみ。承認・却下・編集済みは残り、却下した項目も復活しない |
+| 再抽出保護 | 置き換え対象は「未レビュー・未編集（`updated_at = created_at`）・未起票」のみ。承認・却下・編集済みは残り、同じタイトルの項目は `idempotency_key` で再追加を抑止する（表現が大きく変わった場合は、却下済みと同じ内容でも新規候補として再登場する可能性あり） |
 | レビュー操作 | 表示時の `updated_at` を渡す楽観的排他制御。別タブで先に更新されていれば競合として拒否 |
 | GitHub 起票 | `claim_task_export` で行ロックして `exporting` にし（同時クリックは 1 つだけ成功）、送信後に `finish_task_export` で結果と監査ログを 1 トランザクションで確定 |
 | 再試行時の重複 Issue | Issue 本文に `<!-- ai-meeting-workflow:{idempotency_key} -->` を埋め込み、前回失敗・処理停止後の再試行では既存 Issue を検索してから作成 |
@@ -285,12 +287,12 @@ supabase db push
 - 構造化出力（JSON Schema）で形式を強制し、さらに Zod で型・値・文字数・件数を検証
 - タイムアウト（既定 60 秒）、失敗の種類（タイムアウト / 429 / 5xx / 認証 / 応答形式不正 など）ごとに分類
 - 担当・期限は本文に明記されたものだけを抽出し、捏造しないよう指示
-- `store: false` を指定し、AI 事業者側に議事録を保存させない
+- API リクエストで応答の保存オプションを無効化している（`store: false`）。ただし、不正利用の監視などを目的とした事業者側のログ保持やデータの取り扱いは、各社の規約・契約プランに従う
 
 ### 秘密情報の管理とエラーの扱い
 
 - API キー・トークン・Webhook URL は `NEXT_PUBLIC_` を付けず、サーバー側（`server-only` モジュール）でのみ読み込む。画面には設定の有無と起票先リポジトリ名だけを渡す
-- 外部 API のエラー詳細は、トークン・Webhook URL をマスクしてから（`redactSecrets`）サーバーログと `audit_logs.metadata` に保存
+- 外部送信（GitHub / Slack）のエラー詳細は、トークン・Webhook URL をマスクしてから（`redactSecrets`）サーバーログと `audit_logs.metadata` に保存
 - 画面と `last_error` / `export_error` には、日本語の定型メッセージだけを表示
 - Slack 通知では `<!channel>` などのメンション記法を、GitHub Issue 本文では `@メンション` を無効化し、意図しない通知を防ぐ
 - Slack の Webhook は `https://hooks.slack.com/` 以外への送信を拒否
