@@ -123,6 +123,7 @@ GITHUB_TOKEN=
 GITHUB_OWNER=
 GITHUB_REPO=
 SLACK_WEBHOOK_URL=
+```
 
 ## 8. 開発の進め方
 - **Step 1:** Next.js (App Router + TypeScript) 初期セットアップ、Supabase用SQLマイグレーションとTypeScript型定義の作成
